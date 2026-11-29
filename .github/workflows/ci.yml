@@ -64,6 +64,12 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
+          # Lần push đầu của một nhánh: event.before là SHA toàn số 0, không có gì đã merge để so (git diff lỗi 128,
+          # CI đỏ ở lần push đầu của repo này 2026-11-29). Lệch hello: hello có job này sau lần push đầu nên chưa gặp.
+          if [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "Nhánh mới, chưa có migration nào đã merge để so."
+            exit 0
+          fi
           # Ba chấm: so với điểm rẽ nhánh, để migration mới trên base sau lúc rẽ không bị tính là "xóa".
           # Shell mặc định là bash -e -o pipefail: git diff lỗi (mất commit base) thì job đỏ, không cho qua.
           changed=$(git diff --name-only --diff-filter=MDR "$BASE...$HEAD" -- src/main/resources/db/migration)

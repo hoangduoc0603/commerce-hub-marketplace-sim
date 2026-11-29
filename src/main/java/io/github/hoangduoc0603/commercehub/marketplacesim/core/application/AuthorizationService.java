@@ -5,6 +5,7 @@ import static io.github.hoangduoc0603.commercehub.marketplacesim.core.applicatio
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,7 +73,7 @@ public class AuthorizationService {
                 || authorizationPeriod.compareTo(policy.maxAuthorization()) > 0) {
             throw new AuthorizationException(PERIOD_OUT_OF_RANGE);
         }
-        Instant now = clock.instant();
+        Instant now = now();
         AuthorizationCode code = new AuthorizationCode(RandomTokens.token(), partnerId, shopId, now,
                 now.plus(policy.codeTtl()), now.plus(authorizationPeriod));
         codes.insert(code);
@@ -81,7 +82,7 @@ public class AuthorizationService {
 
     @Transactional
     public IssuedTokens exchangeCode(TokenPolicy policy, long partnerId, long shopId, String code) {
-        Instant now = clock.instant();
+        Instant now = now();
         AuthorizationCode found = codes.findById(code)
                 .filter(c -> c.partnerId() == partnerId)
                 .orElseThrow(() -> new AuthorizationException(CODE_INVALID));
@@ -100,7 +101,7 @@ public class AuthorizationService {
 
     @Transactional
     public IssuedTokens refresh(TokenPolicy policy, long partnerId, long shopId, String refreshToken) {
-        Instant now = clock.instant();
+        Instant now = now();
         RefreshToken found = refreshTokens.findById(refreshToken)
                 .filter(r -> r.partnerId() == partnerId)
                 .orElseThrow(() -> new AuthorizationException(REFRESH_TOKEN_INVALID));
@@ -125,7 +126,7 @@ public class AuthorizationService {
 
     @Transactional(readOnly = true)
     public ShopAccess checkAccess(long partnerId, long shopId, String accessToken) {
-        Instant now = clock.instant();
+        Instant now = now();
         ShopAuthorization authorization = authorizations.findById(new ShopAuthorization.Key(partnerId, shopId))
                 .orElseThrow(() -> new AuthorizationException(NOT_LINKED));
         boolean valid = accessTokens.findById(accessToken)
@@ -145,12 +146,19 @@ public class AuthorizationService {
         if (!authorizations.existsById(new ShopAuthorization.Key(partnerId, shopId))) {
             throw new AuthorizationException(NOT_LINKED);
         }
-        Instant now = clock.instant();
+        Instant now = now();
         switch (target) {
             case ACCESS_TOKEN -> accessTokens.capExpiry(partnerId, shopId, now);
             case REFRESH_TOKEN -> refreshTokens.expireUnused(partnerId, shopId, now);
             case AUTHORIZATION -> authorizations.expire(partnerId, shopId, now);
         }
+    }
+
+    // Cắt về micro giây, độ chính xác của timestamptz. Instant.now() trên Linux có nano giây; PostgreSQL làm tròn khi lưu,
+    // nên hạn "t + 4h" nằm trong DB muộn hơn giá trị Java vừa tính, và so trong Java (isExpiredAt) với so trong SQL
+    // (claim ... expires_at > :now) cho hai kết quả khác nhau ở đúng biên. CI đỏ 7 test SIM05 vì lý do này (2026-11-29).
+    private Instant now() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
     private IssuedTokens issueTokens(TokenPolicy policy, long partnerId, long shopId, Instant now) {
