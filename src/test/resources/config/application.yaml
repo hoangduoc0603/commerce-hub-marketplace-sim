@@ -1,0 +1,15 @@
+# Chỉ có trên classpath test. Boot đọc file này SAU application.yaml của src/main nên giá trị ở đây đè.
+# spring.flyway.enabled phải đặt ở file, không trong DynamicPropertyRegistrar (lý do ở file cùng tên của hello).
+spring:
+  flyway:
+    enabled: true
+
+server:
+  # Cổng ngẫu nhiên cho mọi context test, kể cả khi test chỉ dùng HTTP thật của sim.
+  port: 0
+management:
+  server:
+    port: 0
+sim:
+  admin:
+    port: 0

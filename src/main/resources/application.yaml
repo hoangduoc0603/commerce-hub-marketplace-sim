@@ -1,0 +1,122 @@
+spring:
+  application:
+    name: marketplace-sim
+
+  jpa:
+    # Spec G1 "Persistence" (ADR-0012): không giữ EntityManager suốt request (connection không bị giữ qua PgBouncer
+    # transaction lâu hơn transaction), schema do Flyway quản, Hibernate chỉ kiểm khớp.
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      # Gom INSERT thành lô (seed 5 000 Shop, SIM-03). order_inserts để các INSERT cùng bảng đứng cạnh nhau.
+      hibernate.jdbc.batch_size: 100
+      hibernate.order_inserts: true
+
+  # Migration như hello (db-migration.md): runtime không migrate, chỉ profile migrate (Job PreSync, ticket 15) và test.
+  # Lý do từng khóa ghi ở application.yaml của hello.
+  flyway:
+    enabled: false
+    validate-migration-naming: true
+    fail-on-missing-locations: true
+    postgresql:
+      transactional-lock: false
+    init-sqls:
+      - SET lock_timeout = '5s';
+      - SET ROLE marketplace_sim_owner;
+
+  # Problem Details cho admin API (lỗi validate, 404). API Shopee có định dạng lỗi riêng, không dùng Problem Details.
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    locale: en
+    locale-resolver: fixed
+
+  threads:
+    virtual:
+      enabled: true
+
+  datasource:
+    hikari:
+      # Tên pool cố định, lý do ở application.yaml của hello (G0-30).
+      pool-name: marketplace-sim
+
+# Cổng 8080: API Shopee (/api/v2/...) và trang ủy quyền (/auth), ra ngoài qua edge (ticket 15).
+# Cổng admin: tạo App, Shop, tua token, ghi đè giả định. KHÔNG ra ngoài qua edge; dùng port-forward hoặc trong cụm.
+# Cổng 8081: Actuator (management.server.port).
+sim:
+  admin:
+    port: 8082
+  shopee:
+    # Thời hạn theo tài liệu Shopee (docs/research/2026-11-shopee-auth.md). Đây là sự thật đã xác minh, không phải
+    # giả định AS-xx, nên chỉ chỉnh được ở đây (để thí nghiệm), không qua admin API.
+    code-ttl: 10m
+    access-token-ttl: 4h
+    refresh-token-ttl: 30d
+    # "After a new access_token is generated, the previous access_token will remain valid for another 5 minutes".
+    previous-access-token-grace: 5m
+    # "Each API request needs to be requested within 5 minutes of a timestamp" (SIM-06).
+    timestamp-tolerance: 5m
+    # Các giá trị dưới đây ghi đè được qua admin API (SIM-02); xem ShopeeSettings.
+    # SIM-05: hạn ủy quyền tối đa, mặc định 365 ngày.
+    max-authorization: 365d
+    # AS-11: đơn vị của expire_in. SECONDS (theo hướng dẫn) hoặc UNIX_TIMESTAMP (theo ví dụ của get_access_token).
+    expire-in-format: SECONDS
+    # AS-13: ba chi tiết tài liệu không nói rõ. Timestamp ở tương lai được lệch bao nhiêu; Redirect URL Domain có nhận
+    # subdomain không (EXACT hoặc INCLUDE_SUBDOMAINS); token/get gọi bằng shop_id có trả shop_id_list không.
+    future-timestamp-tolerance: 5m
+    redirect-domain-match: EXACT
+    token-get-shop-id-list: true
+    # AS-12: HTTP status của response lỗi theo mã error. Mã không có trong bảng thì trả 400.
+    error-http-status:
+      error_param: 400
+      invalid_code: 400
+      invalid_shop_id: 400
+      error_sign: 403
+      error_auth: 403
+      invalid_acceess_token: 403
+      error_shop_refresh_token: 403
+      refresh_token_expired: 403
+      shop_access_expired: 403
+      error_server: 500
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+management:
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      service.namespace: commerce-hub
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  server:
+    port: 8081
+  endpoint:
+    health:
+      probes:
+        add-additional-paths: true
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        http.server.requests.active: false
+
+jdbc:
+  includes: connection, query
+  opentelemetry:
+    metrics:
+      enabled: false
+  # KHÔNG bật include-parameter-values: tham số SQL chứa token và partner key.

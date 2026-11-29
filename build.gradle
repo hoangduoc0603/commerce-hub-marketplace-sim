@@ -1,0 +1,62 @@
+plugins {
+    id 'java'
+    // Cùng bản Boot với hello lúc tạo repo (spec G1, "Quy ước chung của service G1"). Lý do 4.2.0 ghi ở build.gradle
+    // của hello (vá GHSA-ccrj-gw8r-854m qua OpenTelemetry 1.68.0).
+    id 'org.springframework.boot' version '4.2.0'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'io.github.hoangduoc0603.commercehub'
+version = '0.0.1-SNAPSHOT'
+description = 'marketplace-sim'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+// Lệch hello (template): không có resource server JWT (sim là "sàn", xác thực bằng chữ ký HMAC của Shopee, không bằng
+// token Keycloak), không UUIDv7 (ID theo kiểu Shopee: số từ sequence, token hex ngẫu nhiên), không opentelemetry-sdk-testing
+// (chưa có test span riêng của sim; span HTTP và JDBC đến từ cùng cấu hình observability với hello).
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // JPA cho marketplace-sim (ADR-0012, spec G1 "Persistence"): open-in-view=false, ddl-auto=validate.
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.flywaydb:flyway-database-postgresql'
+
+    // Observability như hello (observability.md): Micrometer Tracing + bridge OTel, metric Prometheus, span JDBC.
+    // Các dòng dưới chép từ hello; lý do từng dòng ghi ở build.gradle của hello.
+    implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+    implementation 'net.ttddyy.observation:datasource-micrometer-spring-boot:2.3.1'
+    implementation 'net.ttddyy.observation:datasource-micrometer-opentelemetry:2.3.1'
+
+    runtimeOnly 'org.postgresql:postgresql'
+    testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    // Lệch Initializr: bỏ testcontainers-junit-jupiter. Container là @Bean do Spring quản (như hello), không dùng
+    // @Testcontainers/@Container.
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Lệch mặc định Initializr: tắt plain jar, chỉ còn fat jar cho Dockerfile `COPY build/libs/*.jar` (như hello).
+tasks.named('jar') {
+    enabled = false
+}

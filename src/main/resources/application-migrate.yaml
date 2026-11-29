@@ -1,0 +1,20 @@
+# Profile migrate: chạy Flyway rồi thoát (Job PreSync, ticket 15). Như hello: lý do từng khóa ở application-migrate.yaml
+# của hello. Job truyền SPRING_FLYWAY_URL/USER/PASSWORD (marketplace_sim_migrator, nối thẳng pg-main-rw).
+spring:
+  main:
+    web-application-type: none
+  flyway:
+    enabled: true
+  datasource:
+    url: ${spring.flyway.url}
+    username: ${spring.flyway.user}
+    password: ${spring.flyway.password}
+  # JPA (khác hello): Hibernate mặc định nối DB lúc khởi động để dò metadata và kiểm schema (ddl-auto: validate), tức là
+  # mở pool runtime bằng chính marketplace_sim_migrator (CONNECTION LIMIT 2) và tranh kết nối với Flyway. Job chỉ cần
+  # migrate: tắt cả hai. Dialect phải ghi rõ khi không dò metadata. Runtime vẫn validate (application.yaml).
+  jpa:
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate.boot.allow_jdbc_metadata_access: false
+      hibernate.dialect: org.hibernate.dialect.PostgreSQLDialect
