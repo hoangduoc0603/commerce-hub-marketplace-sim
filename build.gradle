@@ -2,7 +2,7 @@ plugins {
     id 'java'
     // Cùng bản Boot với hello lúc tạo repo (spec G1, "Quy ước chung của service G1"). Lý do 4.2.0 ghi ở build.gradle
     // của hello (vá GHSA-ccrj-gw8r-854m qua OpenTelemetry 1.68.0).
-    id 'org.springframework.boot' version '4.2.0'
+    id 'org.springframework.boot' version '4.2.1'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 
